@@ -22,11 +22,24 @@ public class Wingpanel.PanelWindow : Gtk.Window {
 
     private Widgets.Panel panel;
     private Gtk.EventControllerKey key_controller; // For keeping in memory
+    private Gtk.GestureMultiPress avatar_gesture;
     private Gtk.Revealer revealer;
     private int monitor_width;
     private int monitor_height;
     private int panel_height;
     private bool expanded = false;
+    private bool last_dim_expanded = false;
+    private bool is_compact = false;
+    private bool is_panel_overlapping = false;
+    private bool left_hovered = false;
+    private bool right_hovered = false;
+    private uint hide_timer_id = 0;
+    private uint show_timer_id = 0;
+    private bool pending_left_show = false;
+    private bool pending_right_show = false;
+    private const int HOVER_TRIGGER_HEIGHT = 2;
+    private const uint HIDE_DELAY_MS = 280;
+    private const uint SHOW_DELAY_MS = 80;
 
     private Pantheon.Desktop.Shell? desktop_shell;
     private Pantheon.Desktop.Panel? desktop_panel;
@@ -82,11 +95,78 @@ public class Wingpanel.PanelWindow : Gtk.Window {
         panel.size_allocate.connect (update_panel_dimensions);
 
         notify["scale-factor"].connect (on_scale_changed);
+
+        this.size_allocate.connect_after ((allocation) => {
+            if (popover_manager != null && popover_manager.current_indicator != null) {
+                popover_manager.clamp_popover ();
+            }
+        });
+
+        Services.BackgroundManager.get_default ().compact_changed.connect ((compact) => {
+            is_compact = compact;
+            popover_manager.update_pointing_rect ();
+            apply_zone_visibility ();
+        });
+
+        Services.BackgroundManager.get_default ().panel_overlap_changed.connect ((overlapping) => {
+            is_panel_overlapping = overlapping;
+            on_hide_state_changed ();
+        });
+
+        popover_manager.notify["current-indicator"].connect (() => {
+            is_compact = Services.BackgroundManager.get_default ().get_is_compact ();
+            apply_zone_visibility ();
+            this.queue_draw ();
+        });
+
+        panel.hide_state_changed.connect (on_hide_state_changed);
+
+        add_events (Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK | Gdk.EventMask.POINTER_MOTION_MASK);
+        enter_notify_event.connect ((e) => {
+            update_hover_from_device (e.get_device (), e.x, e.y);
+            return false;
+        });
+        motion_notify_event.connect ((e) => {
+            update_hover_from_device (e.get_device (), e.x, e.y);
+            return false;
+        });
+        leave_notify_event.connect ((e) => {
+            if (e.detail == Gdk.NotifyType.INFERIOR) {
+                return false;
+            }
+            cancel_pending_show ();
+            if (should_auto_hide ()) {
+                schedule_hide ();
+            }
+            return false;
+        });
+
+        avatar_gesture = new Gtk.GestureMultiPress (this) {
+            propagation_phase = Gtk.PropagationPhase.CAPTURE
+        };
+        avatar_gesture.pressed.connect ((n_press, x, y) => {
+            if (popover_manager.current_indicator != null &&
+                popover_manager.current_indicator != panel.avatar_entry) {
+                var avatar = panel.get_avatar_widget ();
+                if (avatar != null && avatar.get_visible ()) {
+                    int w = avatar.get_allocated_width ();
+                    if (w <= 0) {
+                        w = avatar.get_current_width ();
+                    }
+                    double rel_x = x - (monitor_width - w);
+                    double rel_y = y;
+                    if (rel_x >= 0 && avatar.is_point_inside (rel_x, rel_y)) {
+                        popover_manager.current_indicator = panel.avatar_entry;
+                        avatar_gesture.set_state (Gtk.EventSequenceState.CLAIMED);
+                    }
+                }
+            }
+        });
     }
 
     private void on_realize () {
         update_panel_dimensions ();
-        Services.BackgroundManager.initialize (panel_height);
+        Services.BackgroundManager.initialize (STRUT_BAR_HEIGHT);
 
         if (Gdk.Display.get_default () is Gdk.Wayland.Display) {
             // We have to wrap in Idle otherwise the Meta.Window of the WaylandSurface in Gala is still null
@@ -109,10 +189,17 @@ public class Wingpanel.PanelWindow : Gtk.Window {
             monitor_dimensions.y /= get_scale_factor ();
         }
 
+        if (monitor_dimensions.width == monitor_width && monitor_dimensions.height == monitor_height && last_dim_expanded == this.expanded) {
+            return;
+        }
+        last_dim_expanded = this.expanded;
         monitor_width = monitor_dimensions.width;
         monitor_height = monitor_dimensions.height;
 
-        this.set_size_request (monitor_width, (popover_manager.current_indicator != null ? monitor_height : -1));
+        panel.update_monitor_dimensions (monitor_width, monitor_height);
+
+        this.set_size_request (monitor_width, (this.expanded ? monitor_height : -1));
+        update_input_region ();
     }
 
     private void update_visual () {
@@ -134,21 +221,25 @@ public class Wingpanel.PanelWindow : Gtk.Window {
     }
 
     public void set_expanded (bool expand) {
-        if (expand && !this.expanded) {
-            Services.BackgroundManager.get_default ().remember_window ();
-
-            this.expanded = true;
+        if (expand) {
+            if (!this.expanded) {
+                Services.BackgroundManager.get_default ().remember_window ();
+                this.expanded = true;
+            }
             this.set_size_request (monitor_width, monitor_height);
 
             if (desktop_panel != null) {
                 desktop_panel.focus ();
             }
-        } else if (!expand) {
-            Services.BackgroundManager.get_default ().restore_window ();
-
-            this.expanded = false;
+            update_input_region ();
+        } else {
+            if (this.expanded) {
+                Services.BackgroundManager.get_default ().restore_window ();
+                this.expanded = false;
+            }
             this.set_size_request (monitor_width, -1);
             this.resize (monitor_width, 1);
+            update_input_region ();
         }
     }
 
@@ -162,12 +253,255 @@ public class Wingpanel.PanelWindow : Gtk.Window {
 
     private void on_scale_changed () {
         if (desktop_panel != null) {
-            desktop_panel.set_size (-1, get_actual_height ());
+            desktop_panel.set_size (-1, get_effective_strut_height ());
         } else {
             init_x ();
         }
 
         update_panel_dimensions ();
+    }
+
+    private bool should_auto_hide () {
+        return panel != null && panel.is_smart_hide_enabled () && is_panel_overlapping;
+    }
+
+    private void on_hide_state_changed () {
+        if (desktop_panel != null) {
+            desktop_panel.set_size (-1, get_effective_strut_height ());
+        }
+        if (!should_auto_hide ()) {
+            cancel_pending_show ();
+            if (hide_timer_id != 0) {
+                Source.remove (hide_timer_id);
+                hide_timer_id = 0;
+            }
+            left_hovered = true;
+            right_hovered = true;
+        } else {
+            left_hovered = false;
+            right_hovered = false;
+        }
+        apply_zone_visibility ();
+    }
+
+    private void update_hover_from_device (Gdk.Device? device, double fallback_x, double fallback_y) {
+        double x = fallback_x;
+        double y = fallback_y;
+        unowned var win = get_window ();
+        if (win != null && device != null) {
+            int px, py;
+            win.get_device_position (device, out px, out py, null);
+            x = px;
+            y = py;
+        }
+        update_hover_from_coords (x, y);
+    }
+
+    private void cancel_pending_show () {
+        if (show_timer_id != 0) {
+            Source.remove (show_timer_id);
+            show_timer_id = 0;
+        }
+        pending_left_show = false;
+        pending_right_show = false;
+    }
+
+    private void update_hover_from_coords (double x, double y) {
+        if (!should_auto_hide ()) {
+            cancel_pending_show ();
+            left_hovered = true;
+            right_hovered = true;
+            apply_zone_visibility ();
+            return;
+        }
+        int lw = panel.get_left_width ();
+        int rw = panel.get_right_width ();
+        int right_start = monitor_width - rw;
+        bool hit = false;
+        if (y <= HOVER_TRIGGER_HEIGHT + 2) {
+            if (x <= lw) {
+                if (!panel.get_left_revealed () && !panel.get_right_revealed ()) {
+                    pending_left_show = true;
+                    pending_right_show = false;
+                    if (show_timer_id == 0) {
+                        show_timer_id = Timeout.add (SHOW_DELAY_MS, () => {
+                            show_timer_id = 0;
+                            left_hovered = pending_left_show;
+                            right_hovered = pending_right_show;
+                            apply_zone_visibility ();
+                            return false;
+                        });
+                    }
+                    return;
+                }
+                cancel_pending_show ();
+                left_hovered = true;
+                right_hovered = false;
+                hit = true;
+            } else if (x >= right_start) {
+                if (!panel.get_left_revealed () && !panel.get_right_revealed ()) {
+                    pending_left_show = false;
+                    pending_right_show = true;
+                    if (show_timer_id == 0) {
+                        show_timer_id = Timeout.add (SHOW_DELAY_MS, () => {
+                            show_timer_id = 0;
+                            left_hovered = pending_left_show;
+                            right_hovered = pending_right_show;
+                            apply_zone_visibility ();
+                            return false;
+                        });
+                    }
+                    return;
+                }
+                cancel_pending_show ();
+                right_hovered = true;
+                left_hovered = false;
+                hit = true;
+            }
+        } else {
+            cancel_pending_show ();
+            if (panel.get_left_revealed () && x <= lw) {
+                left_hovered = true;
+                hit = true;
+            }
+            if (panel.get_right_revealed () && x >= right_start) {
+                right_hovered = true;
+                hit = true;
+            }
+        }
+        if (hit && hide_timer_id != 0) {
+            Source.remove (hide_timer_id);
+            hide_timer_id = 0;
+        }
+        apply_zone_visibility ();
+    }
+
+    private void schedule_hide () {
+        if (hide_timer_id != 0) {
+            Source.remove (hide_timer_id);
+        }
+        hide_timer_id = Timeout.add (HIDE_DELAY_MS, () => {
+            hide_timer_id = 0;
+            if (popover_manager.current_indicator != null || this.expanded) {
+                return false;
+            }
+            left_hovered = false;
+            right_hovered = false;
+            apply_zone_visibility ();
+            return false;
+        });
+    }
+
+    private void apply_zone_visibility () {
+        if (panel == null) {
+            return;
+        }
+        if (!should_auto_hide ()) {
+            panel.set_zones_revealed (true, true);
+        } else if (popover_manager.current_indicator != null || this.expanded) {
+            panel.set_zones_revealed (left_hovered, right_hovered || !left_hovered);
+        } else {
+            panel.set_zones_revealed (left_hovered, right_hovered);
+        }
+        update_input_region ();
+    }
+
+    private void update_input_region () {
+        unowned var win = get_window ();
+        if (win == null) {
+            return;
+        }
+
+        if (this.expanded || popover_manager.current_indicator != null) {
+            win.input_shape_combine_region (null, 0, 0);
+            return;
+        }
+
+        if (should_auto_hide ()) {
+            int lw = panel.get_left_width ();
+            int rw = panel.get_right_width ();
+            int right_start = int.max (lw, monitor_width - rw);
+            var region = new Cairo.Region ();
+            region.union_rectangle (Cairo.RectangleInt () {
+                x = 0,
+                y = 0,
+                width = lw,
+                height = panel.get_left_revealed () ? STRUT_BAR_HEIGHT : HOVER_TRIGGER_HEIGHT
+            });
+            region.union_rectangle (Cairo.RectangleInt () {
+                x = right_start,
+                y = 0,
+                width = monitor_width - right_start,
+                height = panel.get_right_revealed () ? STRUT_BAR_HEIGHT : HOVER_TRIGGER_HEIGHT
+            });
+            if (panel.get_right_revealed () && (!is_compact || panel.is_smart_hide_enabled ())) {
+                var avatar = panel.get_avatar_widget ();
+                int w = (avatar != null) ? avatar.get_current_width () : 61;
+                int h = (avatar != null) ? avatar.get_current_height () : 57;
+                if (w < 61) w = 61;
+                if (h < 57) h = 57;
+                int click_h = int.min (h, 58);
+                region.union_rectangle (Cairo.RectangleInt () {
+                    x = monitor_width - w,
+                    y = STRUT_BAR_HEIGHT,
+                    width = w,
+                    height = click_h - STRUT_BAR_HEIGHT
+                });
+            }
+            win.input_shape_combine_region (region, 0, 0);
+            return;
+        }
+
+        var bar_rect = Cairo.RectangleInt () {
+            x = 0,
+            y = 0,
+            width = monitor_width,
+            height = STRUT_BAR_HEIGHT
+        };
+        var region = new Cairo.Region.rectangle (bar_rect);
+
+        if (!is_compact || panel.is_smart_hide_enabled ()) {
+            var avatar = panel.get_avatar_widget ();
+            int w = (avatar != null) ? avatar.get_current_width () : 61;
+            int h = (avatar != null) ? avatar.get_current_height () : 57;
+            if (w < 61) w = 61;
+            if (h < 57) h = 57;
+            int click_h = int.min (h, 58);
+            var avatar_rect = Cairo.RectangleInt () {
+                x = monitor_width - w,
+                y = STRUT_BAR_HEIGHT,
+                width = w,
+                height = click_h - STRUT_BAR_HEIGHT
+            };
+            region.union_rectangle (avatar_rect);
+        }
+
+        win.input_shape_combine_region (region, 0, 0);
+    }
+
+    public Widgets.AvatarWidget? get_avatar_widget () {
+        return panel != null ? panel.get_avatar_widget () : null;
+    }
+
+    public int get_monitor_width () {
+        return monitor_width;
+    }
+
+    private const int STRUT_BAR_HEIGHT = 36;
+
+    private int get_effective_strut_height () {
+        if (panel != null && panel.is_smart_hide_enabled ()) {
+            return 0;
+        }
+        return get_strut_height ();
+    }
+
+    private int get_strut_height () {
+        if (!Services.DisplayConfig.is_logical_layout ()) {
+            return STRUT_BAR_HEIGHT * get_scale_factor ();
+        }
+
+        return STRUT_BAR_HEIGHT;
     }
 
     private int get_actual_height () {
@@ -187,7 +521,7 @@ public class Wingpanel.PanelWindow : Gtk.Window {
 
             var prop = xdisplay.intern_atom ("_MUTTER_HINTS", false);
 
-            var value = "anchor=4:hide-mode=0:size=-1,%d".printf (get_actual_height ());
+            var value = "anchor=4:hide-mode=0:size=-1,%d".printf (get_effective_strut_height ());
 
             xdisplay.change_property (window, prop, X.XA_STRING, 8, 0, (uchar[]) value, value.length);
         }
@@ -202,7 +536,7 @@ public class Wingpanel.PanelWindow : Gtk.Window {
                 desktop_panel = desktop_shell.get_panel (wl_surface);
                 desktop_panel.set_anchor (TOP);
                 desktop_panel.set_hide_mode (NEVER);
-                desktop_panel.set_size (-1, get_actual_height ());
+                desktop_panel.set_size (-1, get_effective_strut_height ());
 
                 Idle.add_once (update_panel_dimensions); // Update again since we now can be 100% sure that we are on the primary monitor
             }

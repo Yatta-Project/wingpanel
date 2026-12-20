@@ -1,32 +1,46 @@
 panel {
     background-color: transparent;
-    transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);
+    transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-panel > box {
-    /* Keep in sync with Panel.vala height request */
-    min-height: 30px;
-    /*Don't transition shadow etc to avoid visual issues with struts*/
+.panel-bar,
+panel > box,
+panel > overlay > box {
+    /* Fixed 36px bar height */
+    min-height: 36px;
+    border-radius: 5px 5px 0 0;
+    margin-bottom: 0px;
     transition: background 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-panel.maximized {
-    background-color: #000;
-}
-
-panel.translucent > box {
+panel.translucent .panel-bar,
+panel.translucent > box,
+panel.translucent > overlay > box,
+panel.maximized .panel-bar,
+panel.maximized > box,
+panel.maximized > overlay > box {
     border-radius: 5px 5px 0 0;
-    margin-bottom: 4px;
+    margin-bottom: 0px;
 }
 
-panel.translucent.color-dark > box {
-    background-color: alpha(black, 0.4);
+panel.translucent.color-dark .panel-bar,
+panel.translucent.color-dark > box,
+panel.translucent.color-dark > overlay > box,
+panel.maximized.color-dark .panel-bar,
+panel.maximized.color-dark > box,
+panel.maximized.color-dark > overlay > box {
+    background-color: alpha(black, 0.55);
     box-shadow:
         0 1px 3px alpha(#000, 0.3),
         0 1px 1px alpha(#000, 0.3);
 }
 
-panel.translucent.color-light > box {
+panel.translucent.color-light .panel-bar,
+panel.translucent.color-light > box,
+panel.translucent.color-light > overlay > box,
+panel.maximized.color-light .panel-bar,
+panel.maximized.color-light > box,
+panel.maximized.color-light > overlay > box {
     background-color: alpha(white, 0.75);
     box-shadow:
         inset 0 -1px 0 0 alpha(white, 0.2),
@@ -35,6 +49,23 @@ panel.translucent.color-light > box {
         inset -1px 0 0 0 alpha(white, 0.07),
         0 1px 3px alpha(black, 0.16),
         0 1px 1px alpha(black, 0.1);
+}
+
+#session\/entry,
+#session\/entry > revealer,
+.avatar-button {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+#keyboard\/entry .composited-indicator {
+    padding-right: 0px;
+}
+
+#quick-settings\/entry .composited-indicator {
+    padding-left: 0px;
 }
 
 .composited-indicator {
@@ -87,24 +118,450 @@ panel.translucent.color-light > box {
         warning mix(@BANANA_700, @BANANA_900, 0.5);
 }
 
-.translucent.color-dark .composited-indicator {
+.translucent.color-dark .composited-indicator,
+.maximized.color-dark .composited-indicator {
     text-shadow:
         0 0 2px alpha(black, 0.15),
         0 1px 2px alpha(black, 0.3);
 }
 
 .translucent.color-dark .composited-indicator image,
-.translucent.color-dark .composited-indicator spinner {
+.translucent.color-dark .composited-indicator spinner,
+.maximized.color-dark .composited-indicator image,
+.maximized.color-dark .composited-indicator spinner {
     -gtk-icon-shadow:
         0 0 2px alpha(black, 0.15),
         0 1px 2px alpha(black, 0.3);
 }
 
-.translucent.color-light .composited-indicator {
+.translucent.color-light .composited-indicator,
+.maximized.color-light .composited-indicator {
     text-shadow: none;
 }
 
 .translucent.color-light .composited-indicator image,
-.translucent.color-light .composited-indicator spinner {
+.translucent.color-light .composited-indicator spinner,
+.maximized.color-light .composited-indicator image,
+.maximized.color-light .composited-indicator spinner {
     -gtk-icon-shadow: none;
 }
+
+/* Taskbar Styles (Plank & Elementary Dock inspired) */
+.taskbar {
+    padding: 0;
+    margin: 0;
+}
+
+.taskbar-item,
+launcher {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 6px;
+    margin: 0;
+    min-height: 28px;
+    min-width: 28px;
+    padding: 0 8px 0 9px;
+    transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+button.flat.taskbar-item.launcher.unlaunched,
+button.flat.taskbar-item.launcher.auxiliary,
+button.taskbar-item.unlaunched,
+button.taskbar-item.auxiliary,
+.taskbar-item.unlaunched,
+.taskbar-item.auxiliary,
+launcher.unlaunched,
+launcher.auxiliary,
+button.flat.taskbar-item.launcher.unlaunched:hover,
+button.flat.taskbar-item.launcher.auxiliary:hover,
+button.taskbar-item.unlaunched:hover,
+button.taskbar-item.auxiliary:hover,
+.taskbar-item.unlaunched:hover,
+.taskbar-item.auxiliary:hover,
+launcher.unlaunched:hover,
+launcher.auxiliary:hover,
+button.flat.taskbar-item.launcher.auxiliary.focused,
+button.taskbar-item.auxiliary.focused,
+.taskbar-item.auxiliary.focused,
+launcher.auxiliary.focused {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    margin: 0 1px;
+    border-radius: 6px;
+}
+
+.taskbar-inner-box {
+    margin: 0;
+    padding: 0;
+}
+
+.taskbar-item.unlaunched .taskbar-icon,
+.taskbar-item.auxiliary .taskbar-icon,
+button.taskbar-item.unlaunched .taskbar-icon,
+button.taskbar-item.auxiliary .taskbar-icon {
+    margin: 0;
+    padding: 0;
+}
+
+.taskbar-item:hover,
+launcher:hover {
+    background-color: alpha(white, 0.12);
+}
+
+.color-light .taskbar-item:hover,
+.color-light launcher:hover {
+    background-color: alpha(black, 0.08);
+}
+
+.taskbar-item:active,
+launcher:active {
+    background-color: alpha(white, 0.22);
+}
+
+.taskbar-item.focused,
+launcher.focused {
+    background-color: alpha(white, 0.18);
+    box-shadow: inset 0 0 0 1px alpha(white, 0.14);
+}
+
+.color-light .taskbar-item.focused,
+.color-light launcher.focused {
+    background-color: alpha(black, 0.12);
+    box-shadow: inset 0 0 0 1px alpha(black, 0.10);
+}
+
+/* Indicators strictly to the LEFT of the application icon */
+.taskbar-indicator {
+    background-color: white;
+    box-shadow: 0 1px 2px alpha(black, 0.4);
+    transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.color-light .taskbar-indicator {
+    background-color: alpha(black, 0.85);
+    box-shadow: 0 1px 0 alpha(white, 0.25);
+}
+
+.taskbar-indicator.accent-color,
+.taskbar-pill.accent-color,
+.taskbar-dot.accent-color {
+    background-color: @accent_color;
+    box-shadow: 0 0 3px alpha(@accent_color, 0.6);
+}
+
+.color-light .taskbar-indicator.accent-color,
+.color-light .taskbar-pill.accent-color,
+.color-light .taskbar-dot.accent-color {
+    background-color: @accent_color;
+    box-shadow: 0 0 2px alpha(@accent_color, 0.4);
+}
+
+.taskbar-dot {
+    min-width: 3.5px;
+    min-height: 3.5px;
+    border-radius: 50%;
+    margin: 0;
+}
+
+.taskbar-pill {
+    min-width: 3.5px;
+    min-height: 10px;
+    border-radius: 2px;
+    margin: 0;
+    box-shadow: 0 0 3px alpha(white, 0.5);
+}
+
+.taskbar-pill.taskbar-pill-multi {
+    min-height: 8.5px;
+}
+
+.color-light .taskbar-pill {
+    background-color: black;
+    box-shadow: none;
+}
+
+.taskbar-icon {
+    opacity: 1.0;
+    -gtk-icon-shadow: none;
+}
+
+.color-light .taskbar-icon {
+    opacity: 1.0;
+    -gtk-icon-shadow: none;
+}
+
+.taskbar-title {
+    color: white;
+    font-size: 11px;
+    font-weight: 500;
+    margin-left: 2px;
+    margin-right: 2px;
+    text-shadow: 0 1px 2px alpha(black, 0.5);
+}
+
+.color-light .taskbar-title {
+    color: alpha(black, 0.85);
+    text-shadow: 0 1px 0 alpha(white, 0.3);
+}
+
+/* Separator between Pinned and Workspaces, and between Workspaces */
+.taskbar-separator {
+    min-width: 16px;
+    min-height: 28px;
+    padding: 0;
+    margin: 0;
+}
+
+.taskbar-separator-line {
+    min-width: 2px;
+    min-height: 16px;
+    border-radius: 1px;
+    background-color: alpha(white, 0.45);
+    box-shadow: 0 0 1px alpha(black, 0.8), 0 0 2px alpha(white, 0.2);
+    transition: all 180ms cubic-bezier(0.2, 0.9, 0.3, 1.0);
+}
+
+.color-dark .taskbar-separator-line,
+.translucent.color-dark .taskbar-separator-line,
+.maximized.color-dark .taskbar-separator-line {
+    background-color: alpha(white, 0.65);
+    box-shadow: 0 0 1px alpha(black, 0.95), 0 0 3px alpha(white, 0.35);
+}
+
+.color-light .taskbar-separator-line {
+    background-color: alpha(black, 0.35);
+    box-shadow: 0 1px 0 alpha(white, 0.4);
+}
+
+.taskbar-separator:hover .taskbar-separator-line,
+.taskbar-separator.hover .taskbar-separator-line {
+    min-width: 6px;
+    min-height: 20px;
+    border-radius: 3px;
+    background-color: alpha(@accent_color, 0.85);
+    box-shadow: 0 0 8px alpha(@accent_color, 0.6);
+}
+
+.color-light .taskbar-separator:hover .taskbar-separator-line,
+.color-light .taskbar-separator.hover .taskbar-separator-line {
+    background-color: alpha(@accent_color, 0.85);
+    box-shadow: 0 0 6px alpha(@accent_color, 0.4);
+}
+
+.taskbar-separator.drag-hover .taskbar-separator-line {
+    min-width: 12px;
+    min-height: 22px;
+    border-radius: 4px;
+    background-color: alpha(@accent_color, 0.45);
+    border: 1px dashed alpha(@accent_color, 0.9);
+    box-shadow: 0 0 8px alpha(@accent_color, 0.6);
+}
+
+/* Empty Workspace Slot */
+.taskbar-workspace-empty {
+    min-width: 20px;
+    min-height: 28px;
+    padding: 0 4px;
+    margin: 0 2px;
+    border-radius: 6px;
+    background: transparent;
+    border: 1px solid transparent;
+    transition: all 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.taskbar-workspace-empty:hover {
+    background-color: alpha(white, 0.12);
+}
+
+.color-light .taskbar-workspace-empty:hover {
+    background-color: alpha(black, 0.08);
+}
+
+.taskbar-workspace-empty .empty-dot {
+    min-width: 5px;
+    min-height: 5px;
+    border-radius: 50%;
+    background-color: alpha(white, 0.35);
+    transition: all 180ms ease;
+}
+
+.color-light .taskbar-workspace-empty .empty-dot {
+    background-color: alpha(black, 0.3);
+}
+
+.taskbar-workspace-empty .empty-dot.active {
+    min-width: 7px;
+    min-height: 7px;
+    background-color: @accent_color;
+    box-shadow: 0 0 5px alpha(@accent_color, 0.6);
+}
+
+.taskbar-workspace-empty.drag-hover {
+    background-color: alpha(@accent_color, 0.3);
+    border: 1px dashed alpha(@accent_color, 0.8);
+}
+
+/* Drag source item feedback */
+.taskbar-item.drag-source {
+    opacity: 0.35;
+}
+
+.taskbar-item.drag-hover {
+    background-color: alpha(@accent_color, 0.25);
+    box-shadow: inset 0 0 0 1px alpha(@accent_color, 0.7);
+}
+
+/* New Workspace Target at right edge - pure subtle appearing symbol without background badge */
+.taskbar-new-workspace-target,
+button.taskbar-new-workspace-target {
+    min-width: 22px;
+    min-height: 28px;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    color: alpha(white, 0.40);
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    -gtk-icon-shadow: none;
+    transition: opacity 180ms ease, color 180ms ease;
+}
+
+.taskbar-new-workspace-target:hover,
+.taskbar-new-workspace-target.hover,
+button.taskbar-new-workspace-target:hover,
+button.taskbar-new-workspace-target.hover {
+    min-width: 22px;
+    opacity: 1.0;
+    color: alpha(white, 0.65);
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    -gtk-icon-shadow: none;
+}
+
+.color-dark .taskbar-new-workspace-target,
+.color-dark button.taskbar-new-workspace-target,
+.translucent.color-dark .taskbar-new-workspace-target,
+.translucent.color-dark button.taskbar-new-workspace-target,
+.maximized.color-dark .taskbar-new-workspace-target,
+.maximized.color-dark button.taskbar-new-workspace-target {
+    color: alpha(white, 0.25);
+    -gtk-icon-shadow: none;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.color-dark .taskbar-new-workspace-target:hover,
+.color-dark .taskbar-new-workspace-target.hover,
+.translucent.color-dark .taskbar-new-workspace-target:hover,
+.translucent.color-dark .taskbar-new-workspace-target.hover,
+.maximized.color-dark .taskbar-new-workspace-target:hover,
+.maximized.color-dark .taskbar-new-workspace-target.hover {
+    opacity: 1.0;
+    color: alpha(white, 0.50);
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    -gtk-icon-shadow: none;
+}
+
+.color-light .taskbar-new-workspace-target,
+.color-light button.taskbar-new-workspace-target {
+    color: alpha(white, 0.45);
+    -gtk-icon-shadow: none;
+}
+
+.color-light .taskbar-new-workspace-target:hover,
+.color-light .taskbar-new-workspace-target.hover,
+.color-light button.taskbar-new-workspace-target:hover,
+.color-light button.taskbar-new-workspace-target.hover {
+    opacity: 1.0;
+    color: alpha(white, 0.70);
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    -gtk-icon-shadow: none;
+}
+
+.taskbar-new-workspace-target:active,
+button.taskbar-new-workspace-target:active {
+    opacity: 1.0;
+    color: @accent_color;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.taskbar-new-workspace-target.drag-active {
+    min-width: 18px;
+    opacity: 0.7;
+    color: white;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.color-light .taskbar-new-workspace-target.drag-active {
+    color: black;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.taskbar-new-workspace-target.drag-hover {
+    min-width: 18px;
+    opacity: 1.0;
+    color: @accent_color;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    -gtk-icon-shadow: 0 0 8px alpha(@accent_color, 0.8);
+}
+
+/* Tray Container and Items */
+.taskbar-tray {
+    padding: 0;
+    margin: 0;
+}
+
+.taskbar-tray.drag-hover {
+    background-color: alpha(@accent_color, 0.25);
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px alpha(@accent_color, 0.7);
+}
+
+.taskbar-tray-placeholder {
+    min-width: 26px;
+    min-height: 26px;
+    border-radius: 9px;
+    background-color: alpha(@accent_color, 0.15);
+    border: 1px dashed alpha(@accent_color, 0.6);
+    margin: 0 2px;
+}
+
+.taskbar-item.tray-item,
+button.taskbar-item.tray-item {
+    min-height: 26px;
+    border-radius: 9px;
+    margin: 0;
+}
+
+.taskbar-item.tray-item.unlaunched,
+button.taskbar-item.tray-item.unlaunched {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+}
+
+.taskbar-item.tray-item.running,
+button.taskbar-item.tray-item.running {
+    min-height: 26px;
+    padding: 0 5px 0 6px;
+}
+
+
+

@@ -11,5 +11,35 @@
 			<summary>Sets if scrolling on the panel switches workspaces.</summary>
 			<description>Sets if scrolling on the panel switches workspaces.</description>
 		</key>
+		<key type="s" name="indicator-color-mode">
+			<default>'default'</default>
+			<summary>Indicator color mode</summary>
+			<description>Taskbar indicator color mode: default, accent, or icon</description>
+		</key>
+		<key type="as" name="tray-apps">
+			<default>[]</default>
+			<summary>Apps routed to right-side tray</summary>
+			<description>List of desktop file IDs or app IDs routed to the right-side tray area</description>
+		</key>
+		<key type="as" name="tray-pinned">
+			<default>[]</default>
+			<summary>Apps pinned to right-side tray</summary>
+			<description>List of desktop file IDs or app IDs pinned to the right-side tray area</description>
+		</key>
+		<key type="s" name="panel-color-mode">
+			<default>'auto'</default>
+			<summary>Panel color mode</summary>
+			<description>Panel color mode: auto, transparent, light, or dark</description>
+		</key>
+		<key type="s" name="panel-hide-mode">
+			<default>'never'</default>
+			<summary>Panel hide mode</summary>
+			<description>Panel hide mode: never or smart</description>
+		</key>
+		<key type="b" name="panel-frosted">
+			<default>true</default>
+			<summary>Frosted panel</summary>
+			<description>Use semi-transparent frosted glass style for light and dark panel modes. Does not affect transparent mode.</description>
+		</key>
 	</schema>
 </schemalist>

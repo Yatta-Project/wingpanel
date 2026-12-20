@@ -23,6 +23,8 @@ public class Wingpanel.Widgets.IndicatorBar : Gtk.Box {
 
     construct {
         sorted_items = new Gee.ArrayList<IndicatorEntry> ();
+        spacing = 4;
+        valign = Gtk.Align.CENTER;
     }
 
     public void insert_sorted (IndicatorEntry item) {

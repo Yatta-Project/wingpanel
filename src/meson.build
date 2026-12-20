@@ -10,7 +10,12 @@ wingpanel_files = files(
     'Widgets/IndicatorEntry.vala',
     'Widgets/IndicatorBar.vala',
     'Widgets/IndicatorPopover.vala',
-    'Widgets/Panel.vala'
+    'Widgets/Panel.vala',
+    'Widgets/AvatarIndicator.vala',
+    'Widgets/Taskbar/GalaIntegration.vala',
+    'Widgets/Taskbar/TrayDbusServices.vala',
+    'Widgets/Taskbar/TaskbarItem.vala',
+    'Widgets/Taskbar/TaskbarWidget.vala'
 )
 
 wingpanel_deps = [

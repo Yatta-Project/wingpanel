@@ -23,14 +23,30 @@ public class WingpanelInterface.DBusServer : Object {
     private FocusManager focus_manager;
 
     public signal void state_changed (BackgroundState state, uint animation_duration);
+    public signal void compact_changed (bool is_compact);
+    public signal void panel_overlap_changed (bool is_overlapping);
 
     public void initialize (int panel_height) throws GLib.Error {
         background_manager = new BackgroundManager (panel_height);
         background_manager.state_changed.connect ((state, animation_duration) => {
             state_changed (state, animation_duration);
         });
+        background_manager.compact_changed.connect ((compact) => {
+            compact_changed (compact);
+        });
+        background_manager.panel_overlap_changed.connect ((overlapping) => {
+            panel_overlap_changed (overlapping);
+        });
 
         focus_manager = new FocusManager ();
+    }
+
+    public bool get_is_compact () throws GLib.Error {
+        return background_manager.is_compact;
+    }
+
+    public bool get_is_panel_overlapping () throws GLib.Error {
+        return background_manager.is_panel_overlapping;
     }
 
     public bool begin_grab_focused_window (int x, int y) throws GLib.Error {

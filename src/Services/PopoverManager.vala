@@ -52,6 +52,18 @@ public class Wingpanel.Services.PopoverManager : Object {
             if (_current_indicator != null) {
                 popover.set_content (_current_indicator.indicator_widget);
                 popover.relative_to = _current_indicator;
+                if (owner != null) {
+                    popover.monitor_width = owner.get_monitor_width ();
+                    var avatar = owner.get_avatar_widget ();
+                    if (_current_indicator.display_widget is Widgets.AvatarWidget) {
+                        popover.max_end_margin = 12;
+                    } else if (avatar != null && avatar.get_visible ()) {
+                        popover.max_end_margin = avatar.is_compact ? 45 : 82;
+                    } else {
+                        popover.max_end_margin = 0;
+                    }
+                }
+                update_pointing_rect ();
                 update_has_tooltip (_current_indicator.display_widget, false);
                 owner.set_expanded (true);
                 owner.present ();
@@ -59,8 +71,13 @@ public class Wingpanel.Services.PopoverManager : Object {
                 popover.show_all ();
                 _current_indicator.base_indicator.opened ();
             } else {
-                update_has_tooltip (((Wingpanel.Widgets.IndicatorEntry)popover.get_relative_to ()).display_widget);
+                if (popover.get_relative_to () is Wingpanel.Widgets.IndicatorEntry) {
+                    update_has_tooltip (((Wingpanel.Widgets.IndicatorEntry)popover.get_relative_to ()).display_widget);
+                }
                 popover.popdown ();
+                if (!popover.get_mapped () && owner != null) {
+                    owner.set_expanded (false);
+                }
             }
         }
     }
@@ -74,15 +91,12 @@ public class Wingpanel.Services.PopoverManager : Object {
 
         popover.closed.connect (() => {
             current_indicator = null;
+        });
 
-            // We have to wait for unmap otherwise the popover is confined to the panel space
-            // on X. But we also can't just connect to it because unmap gets emitted when repositioning
-            // for some reason.
-            ulong handler_id = 0;
-            handler_id = popover.unmap.connect (() => {
+        popover.unmap.connect (() => {
+            if (_current_indicator == null && owner != null) {
                 owner.set_expanded (false);
-                popover.disconnect (handler_id);
-            });
+            }
         });
 
         owner_gesture_controller = new Gtk.GestureMultiPress (owner) {
@@ -119,12 +133,51 @@ public class Wingpanel.Services.PopoverManager : Object {
     private void update_has_tooltip (Gtk.Widget display_widget, bool enable = true) {
         if (display_widget != null) {
             display_widget.has_tooltip = enable;
+            if (display_widget is Gtk.Container) {
+                ((Gtk.Container) display_widget).forall ((child) => {
+                    update_has_tooltip (child, enable);
+                });
+            }
         }
     }
 
     public void close () {
         if (current_indicator != null) {
             current_indicator = null;
+        }
+    }
+
+    public void clamp_popover () {
+        if (_current_indicator != null) {
+            popover.clamp_to_safe_bounds (popover.get_allocated_width ());
+        }
+    }
+
+    public void update_pointing_rect () {
+        if (_current_indicator != null) {
+            if (owner != null) {
+                popover.monitor_width = owner.get_monitor_width ();
+                var avatar = owner.get_avatar_widget ();
+                if (_current_indicator.display_widget is Widgets.AvatarWidget) {
+                    popover.max_end_margin = 12;
+                } else if (avatar != null && avatar.get_visible ()) {
+                    popover.max_end_margin = avatar.is_compact ? 45 : 82;
+                } else {
+                    popover.max_end_margin = 0;
+                }
+            }
+            Gdk.Rectangle pointing_rect;
+            if (_current_indicator.get_custom_pointing_rect (out pointing_rect)) {
+                popover.set_pointing_to (pointing_rect);
+            } else {
+                int w = _current_indicator.get_allocated_width ();
+                int h = _current_indicator.get_allocated_height ();
+                if (w > 0 && h > 0) {
+                    Gdk.Rectangle default_rect = { 0, 0, w, h };
+                    popover.set_pointing_to (default_rect);
+                }
+            }
+            popover.clamp_to_safe_bounds (popover.get_allocated_width ());
         }
     }
 
@@ -140,5 +193,13 @@ public class Wingpanel.Services.PopoverManager : Object {
         }
 
         registered_indicators.set (widg.base_indicator.code_name, widg);
+
+        if (widg.display_widget is Widgets.AvatarWidget) {
+            ((Widgets.AvatarWidget) widg.display_widget).pointing_rect_changed.connect (() => {
+                if (_current_indicator == widg) {
+                    update_pointing_rect ();
+                }
+            });
+        }
     }
 }

@@ -40,6 +40,26 @@ public class Wingpanel.Widgets.IndicatorEntry : Gtk.EventBox {
     private Gtk.GestureMultiPress gesture_controller;
     private Gtk.EventControllerMotion motion_controller;
 
+    public bool get_custom_pointing_rect (out Gdk.Rectangle rect) {
+        if (display_widget is AvatarWidget) {
+            var raw_rect = ((AvatarWidget) display_widget).get_avatar_pointing_rect ();
+            int dest_x = raw_rect.x;
+            int dest_y = raw_rect.y;
+            if (display_widget.get_realized () && get_realized ()) {
+                display_widget.translate_coordinates (this, raw_rect.x, raw_rect.y, out dest_x, out dest_y);
+            }
+            rect = Gdk.Rectangle () {
+                x = dest_x,
+                y = dest_y,
+                width = raw_rect.width,
+                height = raw_rect.height
+            };
+            return true;
+        }
+        rect = Gdk.Rectangle ();
+        return false;
+    }
+
     public IndicatorEntry (Indicator base_indicator, Services.PopoverManager popover_manager) {
         Object (
             base_indicator: base_indicator,
@@ -51,6 +71,8 @@ public class Wingpanel.Widgets.IndicatorEntry : Gtk.EventBox {
         can_focus = false;
         display_widget = base_indicator.get_display_widget ();
         halign = Gtk.Align.START;
+        valign = Gtk.Align.CENTER;
+        set_size_request (-1, 28);
         name = base_indicator.code_name + "/entry";
 
         if (display_widget == null) {
@@ -58,14 +80,18 @@ public class Wingpanel.Widgets.IndicatorEntry : Gtk.EventBox {
         }
 
         revealer = new Gtk.Revealer () {
-            child = display_widget
+            child = display_widget,
+            valign = Gtk.Align.CENTER
         };
-        revealer.get_style_context ().add_class ("composited-indicator");
+        if (base_indicator.code_name != Indicator.SESSION) {
+            revealer.get_style_context ().add_class ("composited-indicator");
+        }
 
         add (revealer);
 
         if (base_indicator.visible) {
             popover_manager.register_indicator (this);
+            set_reveal (true);
         }
 
         base_indicator.close.connect (() => {
@@ -99,10 +125,39 @@ public class Wingpanel.Widgets.IndicatorEntry : Gtk.EventBox {
             return display_widget.scroll_event (e);
         });
 
-        button_press_event.connect ((e) => display_widget.button_press_event (e));
+        button_press_event.connect ((e) => {
+            if (display_widget.button_press_event (e) == Gdk.EVENT_STOP) {
+                return Gdk.EVENT_STOP;
+            }
+            if (e.button == Gdk.BUTTON_SECONDARY && base_indicator.code_name == Wingpanel.Indicator.KEYBOARD) {
+                if (popover_manager.get_visible (this)) {
+                    popover_manager.current_indicator = null;
+                } else {
+                    popover_manager.current_indicator = this;
+                }
+                return Gdk.EVENT_STOP;
+            }
+            return Gdk.EVENT_PROPAGATE;
+        });
 
         gesture_controller = new Gtk.GestureMultiPress (this);
-        gesture_controller.pressed.connect (() => {
+        gesture_controller.pressed.connect ((n_press, x, y) => {
+            if (display_widget is Widgets.AvatarWidget) {
+                var avatar = (Widgets.AvatarWidget) display_widget;
+                double ax = x;
+                double ay = y;
+                if (display_widget.get_realized () && get_realized ()) {
+                    int dest_x, dest_y;
+                    if (translate_coordinates (display_widget, (int) x, (int) y, out dest_x, out dest_y)) {
+                        ax = dest_x;
+                        ay = dest_y;
+                    }
+                }
+                if (!avatar.is_point_inside (ax, ay)) {
+                    gesture_controller.set_state (DENIED);
+                    return;
+                }
+            }
             popover_manager.current_indicator = this;
             gesture_controller.set_state (CLAIMED);
         });
@@ -111,14 +166,36 @@ public class Wingpanel.Widgets.IndicatorEntry : Gtk.EventBox {
             propagation_phase = CAPTURE
         };
 
-        motion_controller.enter.connect (() => {
-            // If something is open and it's not us, open us. This implements the scrubbing behavior
-            if (popover_manager.current_indicator != null && !popover_manager.get_visible (this)) {
-                popover_manager.current_indicator = this;
-            }
+        motion_controller.enter.connect ((x, y) => {
+            handle_motion_scrub (x, y);
+        });
+
+        motion_controller.motion.connect ((x, y) => {
+            handle_motion_scrub (x, y);
         });
 
         set_reveal (base_indicator.visible);
+    }
+
+    private void handle_motion_scrub (double x, double y) {
+        if (popover_manager.current_indicator != null && !popover_manager.get_visible (this)) {
+            if (display_widget is Widgets.AvatarWidget) {
+                var avatar = (Widgets.AvatarWidget) display_widget;
+                double ax = x;
+                double ay = y;
+                if (display_widget.get_realized () && get_realized ()) {
+                    int dest_x, dest_y;
+                    if (translate_coordinates (display_widget, (int) x, (int) y, out dest_x, out dest_y)) {
+                        ax = dest_x;
+                        ay = dest_y;
+                    }
+                }
+                if (!avatar.is_point_inside (ax, ay)) {
+                    return;
+                }
+            }
+            popover_manager.current_indicator = this;
+        }
     }
 
     private void indicator_unmapped () {
@@ -128,6 +205,12 @@ public class Wingpanel.Widgets.IndicatorEntry : Gtk.EventBox {
 
     public void set_transition_type (Gtk.RevealerTransitionType transition_type) {
         revealer.set_transition_type (transition_type);
+    }
+
+    public void set_content_margin_end (int margin_end) {
+        if (revealer != null && revealer.margin_end != margin_end) {
+            revealer.margin_end = margin_end;
+        }
     }
 
     private void set_reveal (bool reveal) {

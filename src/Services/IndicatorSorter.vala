@@ -46,6 +46,7 @@ public class Wingpanel.Services.IndicatorSorter : Object {
         indicator_order[Indicator.MESSAGES] = 12;
         indicator_order[Indicator.QUICKSETTINGS] = 13;
         indicator_order[Indicator.SESSION] = 14;
+        indicator_order[Indicator.DATETIME] = 20;
     }
 
     public int compare_func (Wingpanel.Widgets.IndicatorEntry? a, Wingpanel.Widgets.IndicatorEntry? b) {

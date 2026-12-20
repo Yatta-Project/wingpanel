@@ -22,6 +22,8 @@ public class WingpanelInterface.BackgroundManager : Object {
     private const double LUMINANCE_THRESHOLD = 180;
 
     public signal void state_changed (BackgroundState state, uint animation_duration);
+    public signal void compact_changed (bool is_compact);
+    public signal void panel_overlap_changed (bool is_overlapping);
 
     public int panel_height { private get; construct; }
 
@@ -30,9 +32,15 @@ public class WingpanelInterface.BackgroundManager : Object {
     private unowned Meta.Workspace? current_workspace = null;
     private BackgroundState current_state = BackgroundState.LIGHT;
     private Utils.ColorInformation? bk_color_info = null;
+    private GLib.GenericSet<Meta.Window> registered_windows;
+    private bool had_avatar_overlap = false;
+    public bool is_compact { get; private set; default = false; }
+    public bool is_panel_overlapping { get; private set; default = false; }
 
     public BackgroundManager (int panel_height) {
         Object (panel_height: panel_height);
+
+        registered_windows = new GLib.GenericSet<Meta.Window> (GLib.direct_hash, GLib.direct_equal);
 
         connect_signals ();
         update_bk_color_info.begin ((obj, res) => {
@@ -100,7 +108,16 @@ public class WingpanelInterface.BackgroundManager : Object {
     }
 
     private void register_window (Meta.Window window) {
+        if (registered_windows.contains (window)) {
+            return;
+        }
+        registered_windows.add (window);
+
         window.notify["maximized-vertically"].connect (() => {
+            check_for_state_change (SNAP_DURATION);
+        });
+
+        window.notify["maximized-horizontally"].connect (() => {
             check_for_state_change (SNAP_DURATION);
         });
 
@@ -114,6 +131,19 @@ public class WingpanelInterface.BackgroundManager : Object {
 
         window.workspace_changed.connect (() => {
             check_for_state_change (WORKSPACE_SWITCH_DURATION);
+        });
+
+        window.position_changed.connect (() => {
+            check_for_state_change (SNAP_DURATION);
+        });
+
+        window.size_changed.connect (() => {
+            check_for_state_change (SNAP_DURATION);
+        });
+
+        window.unmanaged.connect (() => {
+            registered_windows.remove (window);
+            check_for_state_change (SNAP_DURATION);
         });
     }
 
@@ -148,6 +178,7 @@ public class WingpanelInterface.BackgroundManager : Object {
      *
      * The state is defined as follows:
      *  - If there's a maximized or fullscreen window, the state should be MAXIMIZED;
+     *  - If a window approaches or overlaps the avatar corner badge, the state should be MAXIMIZED;
      *  - If no information about the background could be gathered, it should be TRANSLUCENT;
      *  - If there's too much contrast or sharpness, it should be TRANSLUCENT;
      *  - If the background is too bright, it should be DARK;
@@ -161,26 +192,72 @@ public class WingpanelInterface.BackgroundManager : Object {
 
         bool has_fullscreen_window = false;
         bool has_maximized_window = false;
+        bool has_avatar_overlap = false;
+        bool has_panel_overlap = false;
+
+        var primary_mon = Main.display.get_primary_monitor ();
+        var mon_geom = Main.display.get_monitor_geometry (primary_mon);
+
+        // Avatar exact collision rectangle:
+        // Expanded avatar visual badge: center (width - 28.0, 24.0), radius 32.5, with rectangular corner at (width, 0)
+        // Leftmost point: width - 60.5, bottommost point: 56.5
+        int prox_h = had_avatar_overlap ? 60 : 57;
+        int prox_w = had_avatar_overlap ? 65 : 61;
+
+        // Avatar collision rectangle: triggers exactly when window touches the badge
+        Mtk.Rectangle avatar_prox_rect = {
+            mon_geom.x + mon_geom.width - prox_w,
+            mon_geom.y,
+            prox_w,
+            prox_h
+        };
+
+        Mtk.Rectangle panel_rect = {
+            mon_geom.x,
+            mon_geom.y,
+            mon_geom.width,
+            panel_height
+        };
 
         foreach (unowned var window in current_workspace.list_windows ()) {
             if (!window.is_on_primary_monitor () || window.minimized) {
                 continue;
             }
-            
+
+            var type = window.get_window_type ();
+            if (type == DESKTOP || type == DOCK || type == TOOLTIP || type == NOTIFICATION || type == OVERRIDE_OTHER) {
+                continue;
+            }
+
+            if (window.fullscreen || (window.maximized_vertically && window.maximized_horizontally) || window.get_frame_rect ().overlap (panel_rect)) {
+                has_panel_overlap = true;
+            }
+
             if (window.fullscreen) {
                 has_fullscreen_window = true;
-            } else if (window.maximized_vertically) {
+            } else if (window.maximized_vertically && window.maximized_horizontally) {
                 has_maximized_window = true;
+            } else if (window.get_frame_rect ().overlap (avatar_prox_rect)) {
+                has_avatar_overlap = true;
             }
+        }
+
+        had_avatar_overlap = has_avatar_overlap;
+
+        bool compact = has_maximized_window || has_avatar_overlap;
+        if (compact != is_compact) {
+            is_compact = compact;
+            compact_changed (is_compact);
+        }
+
+        if (has_panel_overlap != is_panel_overlapping) {
+            is_panel_overlapping = has_panel_overlap;
+            panel_overlap_changed (is_panel_overlapping);
         }
 
         BackgroundState new_state;
 
-        if (has_fullscreen_window) {
-            new_state = BackgroundState.TRANSLUCENT_LIGHT;
-        } else if (has_maximized_window) {
-            new_state = BackgroundState.MAXIMIZED;
-        } else if (bk_color_info == null) {
+        if (bk_color_info == null) {
             new_state = BackgroundState.TRANSLUCENT_LIGHT;
         } else {
             var luminance_std = Math.sqrt (bk_color_info.luminance_variance);

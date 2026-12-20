@@ -29,8 +29,12 @@ namespace Wingpanel.Services {
     [DBus (name = "org.pantheon.gala.WingpanelInterface")]
     public interface InterfaceBus : Object {
         public signal void state_changed (BackgroundState state, uint animation_duration);
+        public signal void compact_changed (bool is_compact);
+        public signal void panel_overlap_changed (bool is_overlapping);
 
         public abstract void initialize (int panel_height) throws GLib.Error;
+        public abstract bool get_is_compact () throws GLib.Error;
+        public abstract bool get_is_panel_overlapping () throws GLib.Error;
         public abstract void remember_focused_window () throws GLib.Error;
         public abstract void restore_focused_window () throws GLib.Error;
         public abstract bool begin_grab_focused_window (int x, int y) throws GLib.Error;
@@ -56,6 +60,8 @@ namespace Wingpanel.Services {
         private int panel_height;
 
         public signal void background_state_changed (BackgroundState state, uint animation_duration);
+        public signal void compact_changed (bool is_compact);
+        public signal void panel_overlap_changed (bool is_overlapping);
 
         public static void initialize (int panel_height) {
             var manager = BackgroundManager.get_default ();
@@ -116,10 +122,44 @@ namespace Wingpanel.Services {
             return false;
         }
 
+        public bool get_is_compact () {
+            if (bus == null) {
+                return false;
+            }
+            try {
+                return bus.get_is_compact ();
+            } catch (Error e) {
+                return false;
+            }
+        }
+
+        public bool get_is_panel_overlapping () {
+            if (bus == null) {
+                return false;
+            }
+            try {
+                return bus.get_is_panel_overlapping ();
+            } catch (Error e) {
+                return false;
+            }
+        }
+
         private bool connect_dbus () {
             try {
                 bus = Bus.get_proxy_sync (BusType.SESSION, DBUS_NAME, DBUS_PATH);
                 bus.initialize (panel_height);
+                try {
+                    var initial_compact = bus.get_is_compact ();
+                    compact_changed (initial_compact);
+                } catch (Error e) {
+                    // Ignore if not yet available
+                }
+                try {
+                    var initial_overlap = bus.get_is_panel_overlapping ();
+                    panel_overlap_changed (initial_overlap);
+                } catch (Error e) {
+                    // Ignore if not yet available
+                }
             } catch (Error e) {
                 warning ("Connecting to \"%s\" failed: %s", DBUS_NAME, e.message);
                 return false;
@@ -128,6 +168,14 @@ namespace Wingpanel.Services {
             bus.state_changed.connect ((state, animation_duration) => {
                 current_state = state;
                 state_updated (animation_duration);
+            });
+
+            bus.compact_changed.connect ((compact) => {
+                compact_changed (compact);
+            });
+
+            bus.panel_overlap_changed.connect ((overlapping) => {
+                panel_overlap_changed (overlapping);
             });
 
             state_updated ();
